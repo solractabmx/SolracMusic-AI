@@ -12,8 +12,8 @@ class JobStore(private val database: Database) {
             database.connection().use { connection ->
                 connection.prepareStatement(
                     """INSERT INTO music_jobs
-                    (id, prompt, duration_seconds, created_at, updated_at, status, error, artifact_path)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""".trimIndent()
+                    (id, prompt, duration_seconds, created_at, updated_at, status, error, artifact_path, project_id, version_id, asset_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""".trimIndent()
                 ).use { statement ->
                     statement.setString(1, job.id)
                     statement.setString(2, job.prompt)
@@ -23,6 +23,9 @@ class JobStore(private val database: Database) {
                     statement.setString(6, job.status)
                     statement.setString(7, job.error)
                     statement.setString(8, job.artifactPath)
+                    statement.setString(9, job.projectId)
+                    statement.setString(10, job.versionId)
+                    statement.setString(11, job.assetId)
                     statement.executeUpdate()
                 }
             }
@@ -60,7 +63,7 @@ class JobStore(private val database: Database) {
                     block(job)
                     connection.prepareStatement(
                         """UPDATE music_jobs SET prompt=?, duration_seconds=?, updated_at=?,
-                        status=?, error=?, artifact_path=? WHERE id=?""".trimIndent()
+                        status=?, error=?, artifact_path=?, asset_id=? WHERE id=?""".trimIndent()
                     ).use { statement ->
                         statement.setString(1, job.prompt)
                         statement.setInt(2, job.durationSeconds)
@@ -68,7 +71,8 @@ class JobStore(private val database: Database) {
                         statement.setString(4, job.status)
                         statement.setString(5, job.error)
                         statement.setString(6, job.artifactPath)
-                        statement.setString(7, job.id)
+                        statement.setString(7, job.assetId)
+                        statement.setString(8, job.id)
                         statement.executeUpdate()
                     }
                     connection.commit()
@@ -96,6 +100,19 @@ class JobStore(private val database: Database) {
         }
     }
 
+    suspend fun byProject(projectId: String, limit: Int): List<MusicJob> = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            database.connection().use { connection ->
+                connection.prepareStatement("SELECT * FROM music_jobs WHERE project_id=? ORDER BY created_at DESC LIMIT ?").use { statement ->
+                    statement.setString(1, projectId)
+                    statement.setInt(2, limit)
+                    statement.executeQuery().use { result ->
+                        buildList { while (result.next()) add(result.toMusicJob()) }
+                    }
+                }
+            }
+        }
+    }
     suspend fun recoverInterruptedJobs(): Int = withContext(Dispatchers.IO) {
         synchronized(lock) {
             database.connection().use { connection ->
@@ -119,6 +136,9 @@ class JobStore(private val database: Database) {
         updatedAt = getString("updated_at"),
         status = getString("status"),
         error = getString("error"),
-        artifactPath = getString("artifact_path")
+        artifactPath = getString("artifact_path"),
+        projectId = getString("project_id"),
+        versionId = getString("version_id"),
+        assetId = getString("asset_id")
     )
 }
