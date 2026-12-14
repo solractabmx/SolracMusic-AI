@@ -106,7 +106,9 @@ fun Application.module() {
 
         delete("/api/v1/projects/{projectId}") {
             val id = call.parameters["projectId"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
-            if (!projects.delete(id)) return@delete call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            if (projects.get(id) == null) return@delete call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            assets.list(id, 200).forEach { assets.delete(id, it.id) }
+            projects.delete(id)
             call.respond(HttpStatusCode.NoContent)
         }
 
@@ -176,7 +178,8 @@ fun Application.module() {
             val file = assets.safeFile(asset)
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Audio file not found"))
             val safeName = asset.originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
-            call.response.headers.append("Content-Disposition", "inline; filename=\"$safeName\"")
+            val disposition = if (call.request.queryParameters["download"] == "true") "attachment" else "inline"
+            call.response.headers.append("Content-Disposition", "$disposition; filename=\"$safeName\"")
             call.respondOutputStream(contentType = ContentType.parse(asset.mediaType)) {
                 file.inputStream().use { it.copyTo(this) }
             }
