@@ -46,6 +46,40 @@ class JobStoreTest {
     }
 
     @Test
+    fun projectHistoryIsIsolatedAndKeepsVersionReferences() = runBlocking {
+        val directory = Files.createTempDirectory("solracmusic-project-jobs").toFile()
+        val url = "jdbc:sqlite:${directory.resolve("test.db").absolutePath}"
+        try {
+            val database = Database(url)
+            val projects = ProjectStore(database)
+            val projectA = projects.create("Project A", "")
+            val projectB = projects.create("Project B", "")
+            val version = projects.createVersion(projectA.id, "Version 1", "")
+            val store = JobStore(database)
+            val now = Instant.now().toString()
+            val linked = MusicJob(
+                id = UUID.randomUUID().toString(), prompt = "cinematic strings", durationSeconds = 12,
+                createdAt = now, updatedAt = now, projectId = projectA.id, versionId = version.id
+            )
+            val unrelated = MusicJob(
+                id = UUID.randomUUID().toString(), prompt = "ambient piano", durationSeconds = 10,
+                createdAt = now, updatedAt = now, projectId = projectB.id
+            )
+            store.create(linked)
+            store.create(unrelated)
+            val reopened = JobStore(Database(url))
+            val history = reopened.byProject(projectA.id, 20)
+            assertEquals(1, history.size)
+            assertEquals(linked.id, history.single().id)
+            assertEquals(version.id, history.single().versionId)
+            assertEquals(projectA.id, history.single().projectId)
+            assertEquals(projectB.id, reopened.byProject(projectB.id, 20).single().projectId)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun interruptedJobsAreMarkedFailedOnRestart() = runBlocking {
         val directory = Files.createTempDirectory("solracmusic-recovery").toFile()
         val url = "jdbc:sqlite:${directory.resolve("test.db").absolutePath}"
