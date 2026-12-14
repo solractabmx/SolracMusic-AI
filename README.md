@@ -1,51 +1,47 @@
 # SolracMusic AI
 
-Plataforma híbrida de creación musical con Android (Kotlin), web y servicios de IA.
+Plataforma híbrida de creación musical con Android Kotlin, web y servicios de IA.
 
 ## Estado
-Esta rama contiene la base de integración del proyecto. Los motores pesados requieren instalar modelos y dependencias de sistema; no se consideran operativos hasta completar sus pruebas con hardware real.
+La API Ktor acepta trabajos musicales y consulta su estado. Los metadatos de trabajos ahora se guardan en SQLite o PostgreSQL. El worker aún requiere modelos, hardware y pruebas de inferencia para generar audio real.
 
 ## Arquitectura
-- `android-app/`: cliente Android.
-- `web/`: interfaz web.
-- `server/`: API central Kotlin/Ktor.
-- `ai-worker/`: worker Python para inferencia musical y procesamiento de audio.
-- `docs/`: arquitectura y decisiones técnicas.
+- android-app: cliente Android Kotlin, pendiente de integración.
+- web: interfaz web, pendiente de integración.
+- server: API central Kotlin/Ktor, persistencia JDBC y entrega de audio.
+- ai-worker: worker Python para inferencia y procesamiento de audio.
+- docs: arquitectura y decisiones técnicas.
 
 ## Requisitos
-- JDK 17.
-- Python 3.11 o superior.
-- FFmpeg para procesamiento de audio.
-- GPU NVIDIA recomendada para MusicGen y conversión vocal.
-- Docker opcional.
+JDK 17, Python 3.11+, FFmpeg para audio y Docker opcional. GPU NVIDIA recomendada para MusicGen y conversión vocal.
 
-## Ejecutar el worker
-```bash
-cd ai-worker
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+## API local con SQLite
+Desde la carpeta server:
+1. Copia .env.example a .env y ajusta las variables.
+2. Ejecuta gradle test.
+3. Ejecuta gradle run.
+SQLite se crea automáticamente en data/solracmusic.db.
+
+## API con PostgreSQL y Docker
+Desde server, copia .env.docker.example a .env, configura contraseñas largas y ejecuta:
+docker compose --env-file .env up --build -d
+PostgreSQL y los audios se conservan en volúmenes Docker.
+
+## Worker
+Desde ai-worker crea un entorno virtual, instala requirements.txt y ejecuta:
 uvicorn app.main:app --host 0.0.0.0 --port 8090
-```
+MusicGen requiere además requirements-musicgen.txt, modelos descargados y hardware compatible. La clave WORKER_API_KEY debe coincidir con AI_WORKER_API_KEY del servidor.
 
-El motor MusicGen es opcional y se instala por separado:
-```bash
-pip install -r requirements-musicgen.txt
-```
+## Endpoints Ktor
+GET /health
+POST /api/v1/jobs/music
+GET /api/v1/jobs
+GET /api/v1/jobs/{id}
+GET /api/v1/jobs/{id}/audio
 
-Configura `.env` a partir de `.env.example`. Nunca publiques claves ni grabaciones privadas.
-
-## Endpoints del worker
-- `GET /health`
-- `POST /v1/music/generate` (requiere extras de MusicGen y modelo descargado)
-- `POST /v1/audio/normalize`
-- `POST /v1/audio/separate` (requiere Demucs)
-- `POST /v1/voice/convert` (requiere un backend RVC configurado y consentimiento explícito)
-
-Los endpoints que dependen de modelos no instalados devuelven un error explícito; no simulan resultados.
+Los trabajos y estados sobreviven reinicios. Si el proceso se reinicia durante una inferencia, el trabajo se marca como failed; la inferencia no se reanuda automáticamente.
 
 ## Seguridad
-Los perfiles vocales solo deben crearse con autorización de la persona titular de la voz. Mantén las grabaciones y los modelos fuera del repositorio. Usa almacenamiento privado y elimina los temporales después del procesamiento.
+Mantén el worker en una red privada. No publiques claves, audios privados ni modelos de voz. Los perfiles vocales solo deben crearse con autorización explícita de la persona titular. Los archivos .env y los volúmenes de datos no deben subirse al repositorio.
 
-## Licencia
-Pendiente de definir.
+Licencia pendiente de definir.

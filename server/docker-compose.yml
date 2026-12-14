@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: solracmusic
+      POSTGRES_USER: solracmusic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - solracmusic-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U solracmusic -d solracmusic"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      ARTIFACT_DIR: /app/data/artifacts
+      DB_URL: jdbc:postgresql://db:5432/solracmusic
+      DB_USER: solracmusic
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      AI_WORKER_URL: ${AI_WORKER_URL:-http://host.docker.internal:8090}
+      AI_WORKER_API_KEY: ${AI_WORKER_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    volumes:
+      - solracmusic-artifacts:/app/data/artifacts
+
+volumes:
+  solracmusic-postgres:
+  solracmusic-artifacts:
