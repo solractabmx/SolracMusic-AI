@@ -20,7 +20,7 @@ class Database(
                 statement.execute("""CREATE TABLE IF NOT EXISTS music_jobs (
                     id VARCHAR(36) PRIMARY KEY, prompt TEXT NOT NULL, duration_seconds INTEGER NOT NULL,
                     created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL, status VARCHAR(24) NOT NULL,
-                    error TEXT, artifact_path TEXT)""".trimIndent())
+                    error TEXT, artifact_path TEXT, project_id VARCHAR(36), version_id VARCHAR(36), asset_id VARCHAR(36))""".trimIndent())
                 statement.execute("""CREATE TABLE IF NOT EXISTS music_projects (
                     id VARCHAR(36) PRIMARY KEY, name VARCHAR(120) NOT NULL, description TEXT NOT NULL,
                     created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL)""".trimIndent())
@@ -37,6 +37,14 @@ class Database(
                     version_id VARCHAR(36) NOT NULL REFERENCES project_versions(id) ON DELETE CASCADE,
                     name VARCHAR(120) NOT NULL, kind VARCHAR(40) NOT NULL, position INTEGER NOT NULL,
                     audio_url TEXT, created_at VARCHAR(40) NOT NULL)""".trimIndent())
+                // Idempotent additive migration for databases created by earlier releases.
+                val existingColumns = connection.metaData.getColumns(null, null, "music_jobs", null).use { rs ->
+                    buildSet { while (rs.next()) add(rs.getString("COLUMN_NAME").lowercase()) }
+                }
+                if ("project_id" !in existingColumns) statement.execute("ALTER TABLE music_jobs ADD COLUMN project_id VARCHAR(36)")
+                if ("version_id" !in existingColumns) statement.execute("ALTER TABLE music_jobs ADD COLUMN version_id VARCHAR(36)")
+                if ("asset_id" !in existingColumns) statement.execute("ALTER TABLE music_jobs ADD COLUMN asset_id VARCHAR(36)")
+                statement.execute("CREATE INDEX IF NOT EXISTS idx_music_jobs_project ON music_jobs(project_id, created_at)")
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_music_jobs_created_at ON music_jobs(created_at)")
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_project_lyrics_project ON project_lyrics(project_id, revision)")
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_project_versions_project ON project_versions(project_id, version_number)")
