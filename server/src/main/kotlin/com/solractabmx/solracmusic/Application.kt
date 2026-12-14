@@ -11,7 +11,9 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
-import io.ktor.http.content.PartData
+import io.ktor.http.content.*
+import io.ktor.util.cio.*
+import io.ktor.utils.io.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.CoroutineScope
@@ -130,7 +132,7 @@ fun Application.module() {
             var mediaType: String? = null
             var totalBytes = 0L
             try {
-                val multipart = call.receiveMultipart()
+                val multipart = call.receiveMultipart(formFieldLimit = AssetStore.MAX_ASSET_BYTES)
                 multipart.forEachPart { part ->
                     try {
                         when (part) {
@@ -142,18 +144,9 @@ fun Application.module() {
                                 require(originalName == null) { "Upload exactly one audio file per request" }
                                 originalName = part.originalFileName?.substringAfterLast('/')?.substringAfterLast('\\')
                                 mediaType = part.contentType?.toString()?.substringBefore(';')?.lowercase()
-                                part.streamProvider().use { input ->
-                                    temp.outputStream().use { output ->
-                                        val buffer = ByteArray(16 * 1024)
-                                        while (true) {
-                                            val read = input.read(buffer)
-                                            if (read < 0) break
-                                            totalBytes += read
-                                            require(totalBytes <= AssetStore.MAX_ASSET_BYTES) { "Audio exceeds the 100 MB upload limit" }
-                                            output.write(buffer, 0, read)
-                                        }
-                                    }
-                                }
+                                part.provider().copyAndClose(temp.writeChannel())
+                                totalBytes = temp.length()
+                                require(totalBytes <= AssetStore.MAX_ASSET_BYTES) { "Audio exceeds the 100 MB upload limit" }
                             }
                             else -> Unit
                         }
