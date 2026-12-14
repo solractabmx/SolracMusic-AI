@@ -36,7 +36,9 @@ fun Application.module() {
     val workerKey = System.getenv("AI_WORKER_API_KEY") ?: ""
     val publicBaseUrl = (System.getenv("PUBLIC_BASE_URL") ?: "http://localhost:$port").trimEnd('/')
     val artifactDir = File(System.getenv("ARTIFACT_DIR") ?: "./data/artifacts").apply { mkdirs() }
-    val store = JobStore(Database())
+    val database = Database()
+    val store = JobStore(database)
+    val projects = ProjectStore(database)
     val worker = WorkerClient(workerUrl, workerKey)
 
     monitor.subscribe(ApplicationStarted) {
@@ -62,6 +64,96 @@ fun Application.module() {
     routing {
         get("/health") {
             call.respond(HealthResponse("ok", "solracmusic-api", worker.configured))
+        }
+
+
+        // Music projects
+        get("/api/v1/projects") {
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+            require(limit in 1..100) { "limit must be between 1 and 100" }
+            call.respond(projects.list(limit))
+        }
+
+        post("/api/v1/projects") {
+            val request = call.receive<CreateProjectRequest>()
+            val name = request.name.trim()
+            val description = request.description.trim()
+            require(name.isNotEmpty() && name.length <= 120) { "name must contain 1..120 characters" }
+            require(description.length <= 4000) { "description cannot exceed 4000 characters" }
+            call.respond(HttpStatusCode.Created, projects.create(name, description))
+        }
+
+        get("/api/v1/projects/{projectId}") {
+            val id = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val project = projects.get(id) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(project)
+        }
+
+        put("/api/v1/projects/{projectId}") {
+            val id = call.parameters["projectId"] ?: return@put call.respond(HttpStatusCode.BadRequest)
+            val request = call.receive<UpdateProjectRequest>()
+            val name = request.name.trim()
+            val description = request.description.trim()
+            require(name.isNotEmpty() && name.length <= 120) { "name must contain 1..120 characters" }
+            require(description.length <= 4000) { "description cannot exceed 4000 characters" }
+            val updated = projects.update(id, name, description)
+                ?: return@put call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(updated)
+        }
+
+        delete("/api/v1/projects/{projectId}") {
+            val id = call.parameters["projectId"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+            if (!projects.delete(id)) return@delete call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(HttpStatusCode.NoContent)
+        }
+
+        get("/api/v1/projects/{projectId}/lyrics") {
+            val id = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            if (projects.get(id) == null) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(projects.lyrics(id))
+        }
+
+        post("/api/v1/projects/{projectId}/lyrics") {
+            val id = call.parameters["projectId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val request = call.receive<SaveLyricsRequest>()
+            require(request.title.isNotBlank() && request.title.length <= 200) { "title must contain 1..200 characters" }
+            require(request.language.matches(Regex("^[a-zA-Z]{2,3}(-[a-zA-Z]{2,4})?$"))) { "language must be a valid language code" }
+            require(request.content.length <= 100_000) { "lyrics cannot exceed 100000 characters" }
+            call.respond(HttpStatusCode.Created, projects.saveLyrics(id, request.title.trim(), request.language, request.content))
+        }
+
+        get("/api/v1/projects/{projectId}/versions") {
+            val id = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            if (projects.get(id) == null) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(projects.versions(id))
+        }
+
+        post("/api/v1/projects/{projectId}/versions") {
+            val id = call.parameters["projectId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val request = call.receive<CreateVersionRequest>()
+            require(request.name.isNotBlank() && request.name.length <= 120) { "name must contain 1..120 characters" }
+            require(request.notes.length <= 4000) { "notes cannot exceed 4000 characters" }
+            call.respond(HttpStatusCode.Created, projects.createVersion(id, request.name.trim(), request.notes.trim()))
+        }
+
+        get("/api/v1/projects/{projectId}/versions/{versionId}/tracks") {
+            val projectId = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val versionId = call.parameters["versionId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            if (projects.get(projectId) == null) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(projects.tracks(projectId, versionId))
+        }
+
+        post("/api/v1/projects/{projectId}/versions/{versionId}/tracks") {
+            val projectId = call.parameters["projectId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val versionId = call.parameters["versionId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val request = call.receive<CreateTrackRequest>()
+            val name = request.name.trim()
+            val kind = request.kind.trim().lowercase()
+            require(name.isNotEmpty() && name.length <= 120) { "track name must contain 1..120 characters" }
+            require(kind in setOf("vocal", "instrumental", "drums", "bass", "guitar", "keys", "effects", "other")) { "unsupported track kind" }
+            require(request.position in 0..1000) { "position must be between 0 and 1000" }
+            require(request.audioUrl == null || request.audioUrl.length <= 2048) { "audioUrl is too long" }
+            call.respond(HttpStatusCode.Created, projects.addTrack(projectId, versionId, name, kind, request.position, request.audioUrl))
         }
 
         post("/api/v1/jobs/music") {

@@ -32,6 +32,25 @@ Desde ai-worker crea un entorno virtual, instala requirements.txt y ejecuta:
 uvicorn app.main:app --host 0.0.0.0 --port 8090
 MusicGen requiere además requirements-musicgen.txt, modelos descargados y hardware compatible. La clave WORKER_API_KEY debe coincidir con AI_WORKER_API_KEY del servidor.
 
+## Proyectos musicales
+
+La API incluye proyectos persistentes, revisiones de letras, snapshots de letras por versión y pistas organizadas por versión. Las revisiones anteriores no se sobrescriben.
+
+### Endpoints de proyectos
+- GET /api/v1/projects
+- POST /api/v1/projects
+- GET /api/v1/projects/{projectId}
+- PUT /api/v1/projects/{projectId}
+- DELETE /api/v1/projects/{projectId}
+- GET /api/v1/projects/{projectId}/lyrics
+- POST /api/v1/projects/{projectId}/lyrics
+- GET /api/v1/projects/{projectId}/versions
+- POST /api/v1/projects/{projectId}/versions
+- GET /api/v1/projects/{projectId}/versions/{versionId}/tracks
+- POST /api/v1/projects/{projectId}/versions/{versionId}/tracks
+
+Las pistas registran su tipo y posición, y pueden guardar una URL de audio. La carga y gestión de archivos binarios de stems se implementará en la siguiente etapa; por ahora no se considera que una URL registrada sea un archivo almacenado por el servidor.
+
 ## Endpoints Ktor
 GET /health
 POST /api/v1/jobs/music
