@@ -66,7 +66,7 @@ GET /api/v1/jobs
 GET /api/v1/jobs/{id}
 GET /api/v1/jobs/{id}/audio
 
-Los trabajos y estados sobreviven reinicios. Si el proceso se reinicia durante una inferencia, el trabajo se marca como failed; la inferencia no se reanuda automáticamente.
+Los trabajos y estados sobreviven reinicios. Ahora cada generación puede asociarse opcionalmente a `projectId` y `versionId`; el historial se consulta por proyecto y los audios generados se guardan también como activos del proyecto. Si el proceso se reinicia durante una inferencia, el trabajo se marca como failed; la inferencia no se reanuda automáticamente.
 
 ## Seguridad
 Mantén el worker en una red privada. No publiques claves, audios privados ni modelos de voz. Los perfiles vocales solo deben crearse con autorización explícita de la persona titular. Los archivos .env y los volúmenes de datos no deben subirse al repositorio.
