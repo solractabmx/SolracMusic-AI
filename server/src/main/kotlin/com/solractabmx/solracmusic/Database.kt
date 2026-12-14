@@ -40,6 +40,15 @@ class Database(
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_music_jobs_created_at ON music_jobs(created_at)")
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_project_lyrics_project ON project_lyrics(project_id, revision)")
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_project_versions_project ON project_versions(project_id, version_number)")
+                statement.execute("""CREATE TABLE IF NOT EXISTS project_assets (
+                    id VARCHAR(36) PRIMARY KEY,
+                    project_id VARCHAR(36) NOT NULL REFERENCES music_projects(id) ON DELETE CASCADE,
+                    version_id VARCHAR(36) REFERENCES project_versions(id) ON DELETE SET NULL,
+                    track_id VARCHAR(36) REFERENCES project_tracks(id) ON DELETE SET NULL,
+                    original_name VARCHAR(255) NOT NULL, media_type VARCHAR(100) NOT NULL,
+                    size_bytes BIGINT NOT NULL, created_at VARCHAR(40) NOT NULL, storage_path TEXT NOT NULL
+                )""".trimIndent())
+                statement.execute("CREATE INDEX IF NOT EXISTS idx_project_assets_project ON project_assets(project_id, created_at)")
                 statement.execute("CREATE INDEX IF NOT EXISTS idx_project_tracks_version ON project_tracks(version_id, position)")
             }
         }

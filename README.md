@@ -49,7 +49,15 @@ La API incluye proyectos persistentes, revisiones de letras, snapshots de letras
 - GET /api/v1/projects/{projectId}/versions/{versionId}/tracks
 - POST /api/v1/projects/{projectId}/versions/{versionId}/tracks
 
-Las pistas registran su tipo y posición, y pueden guardar una URL de audio. La carga y gestión de archivos binarios de stems se implementará en la siguiente etapa; por ahora no se considera que una URL registrada sea un archivo almacenado por el servidor.
+Las pistas registran su tipo y posición. Los archivos de audio ahora se almacenan como activos binarios asociados a un proyecto y, opcionalmente, a una versión o pista. La API limita cada carga a 100 MB, admite WAV, MP3, FLAC, OGG, M4A y AAC, genera nombres internos aleatorios y nunca utiliza el nombre enviado por el cliente como ruta de almacenamiento.
+
+### Archivos de audio
+- POST /api/v1/projects/{projectId}/assets (multipart: file obligatorio; versionId y trackId opcionales)
+- GET /api/v1/projects/{projectId}/assets
+- GET /api/v1/projects/{projectId}/assets/{assetId}/audio
+- DELETE /api/v1/projects/{projectId}/assets/{assetId}
+
+Los archivos se guardan en ARTIFACT_DIR/projects/{projectId}; la metadata persiste en la base de datos. La URL de reproducción se devuelve en audioUrl. La descarga/streaming requiere que el proyecto y el activo coincidan.
 
 ## Endpoints Ktor
 GET /health

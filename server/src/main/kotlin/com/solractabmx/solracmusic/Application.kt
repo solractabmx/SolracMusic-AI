@@ -10,6 +10,8 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveMultipart
+import io.ktor.http.content.PartData
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +41,7 @@ fun Application.module() {
     val database = Database()
     val store = JobStore(database)
     val projects = ProjectStore(database)
+    val assets = AssetStore(database, artifactDir)
     val worker = WorkerClient(workerUrl, workerKey)
 
     monitor.subscribe(ApplicationStarted) {
@@ -104,6 +107,85 @@ fun Application.module() {
         delete("/api/v1/projects/{projectId}") {
             val id = call.parameters["projectId"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
             if (!projects.delete(id)) return@delete call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            call.respond(HttpStatusCode.NoContent)
+        }
+
+        get("/api/v1/projects/{projectId}/assets") {
+            val projectId = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            if (projects.get(projectId) == null) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+            require(limit in 1..200) { "limit must be between 1 and 200" }
+            call.respond(assets.list(projectId, limit).map { it.response(publicBaseUrl) })
+        }
+
+        post("/api/v1/projects/{projectId}/assets") {
+            val projectId = call.parameters["projectId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            if (projects.get(projectId) == null) return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            val temp = File.createTempFile("solracmusic-upload-", ".part", artifactDir)
+            var versionId: String? = null
+            var trackId: String? = null
+            var originalName: String? = null
+            var mediaType: String? = null
+            var totalBytes = 0L
+            try {
+                val multipart = call.receiveMultipart()
+                multipart.forEachPart { part ->
+                    try {
+                        when (part) {
+                            is PartData.FormItem -> when (part.name) {
+                                "versionId" -> versionId = part.value
+                                "trackId" -> trackId = part.value
+                            }
+                            is PartData.FileItem -> {
+                                require(originalName == null) { "Upload exactly one audio file per request" }
+                                originalName = part.originalFileName?.substringAfterLast('/')?.substringAfterLast('\\')
+                                mediaType = part.contentType?.toString()?.substringBefore(';')?.lowercase()
+                                part.streamProvider().use { input ->
+                                    temp.outputStream().use { output ->
+                                        val buffer = ByteArray(16 * 1024)
+                                        while (true) {
+                                            val read = input.read(buffer)
+                                            if (read < 0) break
+                                            totalBytes += read
+                                            require(totalBytes <= AssetStore.MAX_ASSET_BYTES) { "Audio exceeds the 100 MB upload limit" }
+                                            output.write(buffer, 0, read)
+                                        }
+                                    }
+                                }
+                            }
+                            else -> Unit
+                        }
+                    } finally { part.dispose() }
+                }
+                val name = originalName ?: throw IllegalArgumentException("An audio file is required")
+                val type = mediaType ?: "application/octet-stream"
+                val extension = name.substringAfterLast('.', "").lowercase()
+                require(extension in AssetStore.ALLOWED_EXTENSIONS) { "Unsupported audio extension" }
+                require(type in AssetStore.ALLOWED_MEDIA_TYPES) { "Unsupported audio media type" }
+                require(totalBytes > 0) { "Audio file is empty" }
+                val asset = assets.save(projectId, versionId, trackId, name, type, temp)
+                call.respond(HttpStatusCode.Created, asset.response(publicBaseUrl))
+            } finally { temp.delete() }
+        }
+
+        get("/api/v1/projects/{projectId}/assets/{assetId}/audio") {
+            val projectId = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val assetId = call.parameters["assetId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val asset = assets.get(projectId, assetId)
+                ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Asset not found"))
+            val file = assets.safeFile(asset)
+                ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Audio file not found"))
+            val safeName = asset.originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+            call.response.headers.append("Content-Disposition", "inline; filename=\"$safeName\"")
+            call.respondOutputStream(contentType = ContentType.parse(asset.mediaType)) {
+                file.inputStream().use { it.copyTo(this) }
+            }
+        }
+
+        delete("/api/v1/projects/{projectId}/assets/{assetId}") {
+            val projectId = call.parameters["projectId"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+            val assetId = call.parameters["assetId"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+            if (!assets.delete(projectId, assetId)) return@delete call.respond(HttpStatusCode.NotFound, mapOf("error" to "Asset not found"))
             call.respond(HttpStatusCode.NoContent)
         }
 
