@@ -5,7 +5,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
-import io.ktor.server.plugins.callloging.CallLogging
+import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.plugins.statuspages.StatusPages
@@ -30,9 +30,10 @@ fun main() {
 }
 
 fun Application.module() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
     val workerUrl = System.getenv("AI_WORKER_URL")?.trimEnd('/') ?: ""
     val workerKey = System.getenv("AI_WORKER_API_KEY") ?: ""
-    val publicBaseUrl = (System.getenv("PUBLIC_BASE_URL") ?: "http://localhost:${environment.config.port}").trimEnd('/')
+    val publicBaseUrl = (System.getenv("PUBLIC_BASE_URL") ?: "http://localhost:$port").trimEnd('/')
     val artifactDir = File(System.getenv("ARTIFACT_DIR") ?: "./data/artifacts").apply { mkdirs() }
     val worker = WorkerClient(workerUrl, workerKey)
 

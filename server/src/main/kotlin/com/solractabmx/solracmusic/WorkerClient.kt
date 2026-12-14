@@ -6,6 +6,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.Parameters
 import io.ktor.http.HttpHeaders
@@ -30,7 +31,7 @@ class WorkerClient(
         require(configured) { "AI_WORKER_URL is not configured" }
         val response = client.post("$baseUrl/v1/music/generate") {
             header(HttpHeaders.Accept, "audio/wav")
-            if (apiKey.isNotBlank()) header("X-API-Key", apiKey)
+            if (apiKey.isNotBlank()) header("X-Worker-Key", apiKey)
             setBody(FormDataContent(Parameters.build {
                 append("prompt", prompt)
                 append("duration_seconds", durationSeconds.toString())
