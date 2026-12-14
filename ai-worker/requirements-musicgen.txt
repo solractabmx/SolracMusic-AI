@@ -1,0 +1,5 @@
+# Instalar después de validar CUDA y compatibilidad del equipo.
+torch>=2.2
+torchaudio>=2.2
+transformers>=4.45
+accelerate>=0.34
