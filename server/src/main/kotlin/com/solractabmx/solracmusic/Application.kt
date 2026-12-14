@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.Instant
@@ -39,7 +40,7 @@ fun Application.module() {
     val worker = WorkerClient(workerUrl, workerKey)
 
     monitor.subscribe(ApplicationStarted) {
-        val recovered = store.recoverInterruptedJobs()
+        val recovered = runBlocking { store.recoverInterruptedJobs() }
         logger.info("SolracMusic API started; recovered $recovered interrupted jobs")
     }
     monitor.subscribe(ApplicationStopped) { worker.close() }
