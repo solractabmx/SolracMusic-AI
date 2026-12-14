@@ -240,6 +240,13 @@ fun Application.module() {
             require(prompt.isNotEmpty()) { "prompt cannot be empty" }
             require(prompt.length <= 2000) { "prompt cannot exceed 2000 characters" }
             require(request.durationSeconds in 3..30) { "durationSeconds must be between 3 and 30" }
+            val projectId = request.projectId?.trim()?.takeIf { it.isNotEmpty() }
+            val versionId = request.versionId?.trim()?.takeIf { it.isNotEmpty() }
+            if (versionId != null) require(projectId != null) { "versionId requires projectId" }
+            if (projectId != null) require(projects.get(projectId) != null) { "Project not found" }
+            if (versionId != null) require(projects.versions(projectId!!).any { it.id == versionId }) {
+                "Version does not belong to this project"
+            }
             require(worker.configured) { "AI worker is not configured on this server" }
 
             val now = Instant.now().toString()
@@ -248,7 +255,9 @@ fun Application.module() {
                 prompt = prompt,
                 durationSeconds = request.durationSeconds,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                projectId = projectId,
+                versionId = versionId
             )
             store.create(job)
 
@@ -264,9 +273,15 @@ fun Application.module() {
                     }
                     val destination = File(artifactDir, "${job.id}.wav")
                     destination.writeBytes(audio)
+                    var generatedAssetId: String? = null
+                    if (job.projectId != null) {
+                        val asset = assets.save(job.projectId, job.versionId, null, "${job.id}.wav", "audio/wav", destination)
+                        generatedAssetId = asset.id
+                    }
                     store.update(job.id) {
                         it.status = "completed"
                         it.artifactPath = destination.canonicalPath
+                        it.assetId = generatedAssetId
                         it.updatedAt = Instant.now().toString()
                     }
                 } catch (error: Exception) {
@@ -281,6 +296,14 @@ fun Application.module() {
 
             call.response.headers.append("Location", "/api/v1/jobs/${job.id}")
             call.respond(HttpStatusCode.Accepted, job.response(publicBaseUrl))
+        }
+
+        get("/api/v1/projects/{projectId}/jobs") {
+            val projectId = call.parameters["projectId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            if (projects.get(projectId) == null) return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Project not found"))
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+            require(limit in 1..100) { "limit must be between 1 and 100" }
+            call.respond(store.byProject(projectId, limit).map { it.response(publicBaseUrl) })
         }
 
         get("/api/v1/jobs") {
